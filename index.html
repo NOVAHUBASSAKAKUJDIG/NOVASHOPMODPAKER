@@ -728,9 +728,11 @@ body[data-mode=paint] #ptX{display:grid;place-items:center;float:right;width:44p
  <h2>ชนิดสกิน</h2>
  <p class="hint">เลือกว่าจะแพ็คอะไรเป็นมอด ใส่แล้วจะทับอยู่บนสกินของผู้เล่น</p>
  <div class="seg" id="stype" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-st="head">หัว 512–4096<br><small>หัวแม่แบบหรือโมเดลเอง</small></button><button data-st="outfit">ชุด<br><small>ใส่แค่เทกเจอร์</small></button></div>
- <label class="f">ตัวละครแม่แบบ</label>
+ <div id="sBaseW"><label class="f">ตัวละครแม่แบบ</label>
  <div class="seg" id="sBase" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-base="3"><canvas width="16" height="32" style="width:48px;height:96px;image-rendering:pixelated;display:block;margin:4px auto"></canvas>แขนบาง 3px</button><button data-base="4"><canvas width="16" height="32" style="width:48px;height:96px;image-rendering:pixelated;display:block;margin:4px auto"></canvas>แขนใหญ่ 4px</button></div>
- <p class="hint" style="margin-top:8px">หัวใช้ได้กับแขนทั้งสองแบบ ชุดให้เลือกแขนให้ตรงกับที่วาดในรูป</p>
+ <p class="hint" style="margin-top:8px">หัวใช้ได้กับแขนทั้งสองแบบ ชุดให้เลือกแขนให้ตรงกับที่วาดในรูป</p></div>
+ <label class="chk"><input type="checkbox" id="skHid" checked> ในเกมให้เหลือแค่ของฉัน ซ่อนสกินเดิมที่อยู่ข้างใต้</label>
+ <p class="hint" id="skHidT"></p>
  <button class="btn" id="sTpl">ใช้หัวแม่แบบ</button>
  <ol class="st" id="sSteps"></ol>
 </section>
@@ -760,8 +762,9 @@ body[data-mode=paint] #ptX{display:grid;place-items:center;float:right;width:44p
  <p class="hint">ใส่ไฟล์ .bbmodel หรือ .geo.json ถ้าเป็น .bbmodel ที่ฝังเทกเจอร์ไว้ จะดึงเทกเจอร์มาให้เอง</p>
  <label class="file"><span class="btn">เลือกโมเดล</span><span id="mName">ตัวอย่าง: หูแมว (เปลี่ยนเป็นโมเดลของคุณได้)</span><input type="file" id="fModel"></label>
  <div id="mInfo" class="msg"></div>
+ <div data-m="skinH"><div id="skCutW" hidden><label class="chk"><input type="checkbox" id="skCut" checked> เอาแค่หัว</label><p class="hint" id="skCutT"></p></div><div id="mNext" hidden><p class="msg o" id="mNextT"></p><div class="row"><button class="btn" id="mTexOwn">เปลี่ยนเทกเจอร์เอง</button><button class="btn" id="mTexPaint">ระบายสีโมเดลนี้</button></div></div></div>
 </section>
-<section data-m="3d">
+<section data-m="tex">
  <h2>เทกเจอร์</h2>
  <p class="hint" id="tHint">ไฟล์ PNG ของโมเดล</p>
  <label class="file"><span class="btn">เลือกรูป</span><span id="tName">ใช้เทกเจอร์ในไฟล์โมเดล</span><input type="file" id="fTex" accept="image/png"></label>
@@ -1047,26 +1050,27 @@ function fromBB(d){
  const groups=new Map();(d.groups||[]).forEach(g=>groups.set(g.uuid,g));
  const m={res,bones:[],loose:[],anims:[],warn:w},used=new Set(),idName=new Map();let skip=0;
  const uniq=n=>{n=String(n||'bone').replace(/[^\w.\-]/g,'_')||'bone';let k=n,i=2;while(used.has(k))k=n+'_'+i++;used.add(k);return k};
+ const TX=(d.textures||[]),TG=TX.filter(t=>typeof t.source==='string'&&t.source.startsWith('data:image')),tixOf=v=>{if(v===undefined||v===false)return 0;const t=typeof v==='number'?TX[v]:TX.find(q=>q.uuid===v||q.id===String(v));const i=TG.indexOf(t);return i<0?0:i};let hid=false;
  function cube(e){
   if(e.type&&e.type!=='cube'){if(e.type==='mesh')skip++;return null}
   if(e.export===false)return null;
   const from=vec3(e.from),to=vec3(e.to),box=e.box_uv??gbox;
   const c={name:e.name,from:from.map((v,i)=>Math.min(v,to[i])),to:to.map((v,i)=>Math.max(v,from[i])),origin:vec3(e.origin||[0,0,0]),rot:vec3(e.rotation||[0,0,0]),inflate:+e.inflate||0,mirror:!!e.mirror_uv,box:null,faces:{}};
-  for(const k of['north','east','south','west','up','down']){const f=e.faces?.[k];if(f&&f.texture!==null&&Array.isArray(f.uv))c.faces[k]={uv:f.uv.map(Number),r:+f.rotation||0}}
-  if(box){const uo=e.uv_offset||[0,0];c.box=[+uo[0],+uo[1]];const s=c.to.map((v,i)=>v-c.from[i]);c.faces=boxFaces(c.box[0],c.box[1],s[0],s[1],s[2],c.mirror)}
-  if(!Object.keys(c.faces).length)return null;
+  for(const k of['north','east','south','west','up','down']){const f=e.faces?.[k];if(f&&f.texture!==null&&Array.isArray(f.uv))c.faces[k]={uv:f.uv.map(Number),r:+f.rotation||0,t:tixOf(f.texture)}}
+  if(box){const uo=e.uv_offset||[0,0];c.box=[+uo[0],+uo[1]];const s=c.to.map((v,i)=>v-c.from[i]);const old=c.faces,any=Object.values(old)[0]?.t??0;c.faces=boxFaces(c.box[0],c.box[1],s[0],s[1],s[2],c.mirror);for(const k in c.faces)c.faces[k].t=old[k]?.t??any}
+  if(!Object.keys(c.faces).length)return null;if(hid||e.visibility===false)c.vis=false;
   return c}
  function walk(node,parent){
   if(typeof node==='string'){const e=els.get(node);if(!e)return;const c=cube(e);if(!c)return;if(parent)parent.cubes.push(c);else m.loose.push(c);return}
   const g=groups.get(node.uuid)||node;if(g.export===false)return;
   const b={name:uniq(g.name),parent:parent?parent.name:null,pivot:vec3(g.origin||[0,0,0]),rot:vec3(g.rotation||[0,0,0]),cubes:[]};
-  idName.set(g.uuid,b.name);m.bones.push(b);(node.children||g.children||[]).forEach(ch=>walk(ch,b))}
+  idName.set(g.uuid,b.name);m.bones.push(b);const ph=hid;hid=hid||(node.visibility??g.visibility)===false;(node.children||g.children||[]).forEach(ch=>walk(ch,b));hid=ph}
  (d.outliner||[]).forEach(n=>walk(n,null));
  m.src=d;m.gid=Object.fromEntries([...idName].map(([u,n])=>[n,u]));
  if(skip)w.push(`ข้าม ${skip} ชิ้นที่เป็นเมช (Bedrock ใช้ได้แค่กล่อง)`);
  const tx=(d.textures||[]).filter(t=>typeof t.source==='string'&&t.source.startsWith('data:image'));
  if(tx.length>1)w.push(`ไฟล์มี ${tx.length} เทกเจอร์ ใช้ได้แค่ภาพแรก`);
- m.texURL=tx[0]?.source||null;
+ m.texURL=tx[0]?.source||null;m.texs=TG.map(t=>({src:t.source,uw:+t.uv_width||0,uh:+t.uv_height||0}));
  for(const a of d.animations||[]){
   const an={name:String(a.name||'anim'),loop:a.loop==='loop'?true:a.loop==='hold'?'hold_on_last_frame':false,len:+a.length||0,bones:{}};
   for(const id in a.animators||{}){const am=a.animators[id],bn=idName.get(id);if(!bn||(am.type&&am.type!=='bone'))continue;
@@ -1141,10 +1145,10 @@ function prep(m){
  const out={res:m.res,bones:[],ren:{}};
  const wpn=S.mode==='weapon',tb=wpn?'rightArm':S.bone;
  if(wpn||S.bone!=='keep'){
-  const P=PB[tb],A=wpn?[0,0,0]:P,f=at(A),fit=tb+'_fit',used=new Set([tb,fit]);
+  const P=PB[tb],A=wpn?[0,0,0]:P,f=at(A),fit=tb+'_fit',used=new Set([tb.toLowerCase(),fit.toLowerCase()]);
   out.bones.push({name:tb,parent:null,pivot:P.slice(),rot:[0,0,0],cubes:[]});
   out.bones.push({name:fit,parent:tb,pivot:f(A),rot:S.rot.slice(),cubes:m.loose.map(c=>cloneCube(c,f,s))});
-  for(const b of m.bones){let n=b.name;if(PB[n]||used.has(n)){let k=n+'_m',i=2;while(used.has(k))k=n+'_m'+i++;n=k}used.add(n);out.ren[b.name]=n}
+  for(const b of m.bones){let n=b.name;const lc=x=>x.toLowerCase(),pb=x=>Object.keys(PB).some(p=>lc(p)===lc(x));if(pb(n)||used.has(lc(n))){let k=n+'_m',i=2;while(used.has(lc(k)))k=n+'_m'+i++;n=k}used.add(lc(n));out.ren[b.name]=n}
   for(const b of m.bones)out.bones.push({name:out.ren[b.name],parent:b.parent?out.ren[b.parent]:fit,pivot:f(b.pivot),rot:b.rot.slice(),cubes:b.cubes.map(c=>cloneCube(c,f,s))});
  }else{
   const by=new Map(m.bones.map(b=>[b.name,b]));
@@ -1212,7 +1216,7 @@ function defaultSkin(){const c=document.createElement('canvas');c.width=c.height
  return c}
 function buildVerts(t){
  const P=playerMats(t),arrP=[],arrM=[];
- if(S.showBody)for(const p of PLAYER()){const w=p.to[0]-p.from[0],h=p.to[1]-p.from[1],d=p.to[2]-p.from[2];pushCube(arrP,{from:p.from,to:p.to,inflate:p.inf||0,rot:[0,0,0],origin:[0,0,0],faces:boxFaces(p.uv[0],p.uv[1],w,h,d,false)},P[p.b],[64,64])}
+ const hd=S.showBody&&S.mode==='skin'&&skOwn()?skHide():[];if(S.showBody)for(const p of PLAYER()){if(hd.includes(p.b))continue;const w=p.to[0]-p.from[0],h=p.to[1]-p.from[1],d=p.to[2]-p.from[2];pushCube(arrP,{from:p.from,to:p.to,inflate:p.inf||0,rot:[0,0,0],origin:[0,0,0],faces:boxFaces(p.uv[0],p.uv[1],w,h,d,false)},P[p.b],[64,64])}
  if(model&&(S.mode==='wear'||S.mode==='weapon'||S.mode==='skin')){const pm=prep(model),W=modelMats(pm,P,t);for(const b of pm.bones)for(const c of b.cubes)pushCube(arrM,c,W[b.name],pm.res)}
  return[arrP,arrM]}
 function camMat(aspect,fit){
@@ -1267,7 +1271,7 @@ const hookOf=()=>S.mode==='edit'?{down:editDown,move:editMove,up:editUp,tap:edit
  cv.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.max(8,Math.min(220,cam.dist*(1+e.deltaY*.001)));dirty=true},{passive:false})}
 document.querySelectorAll('.vb [data-v]').forEach(b=>b.addEventListener('click',()=>{let a=cam.yaw,tg=+b.dataset.v;while(tg-a>180)tg-=360;while(tg-a<-180)tg+=360;camAnim={a,b:tg,s:performance.now()}}));
 $('bWalk').onclick=e=>{S.walk=!S.walk;e.currentTarget.setAttribute('aria-pressed',S.walk);dirty=true};
-$('bBody').onclick=e=>{S.showBody=!S.showBody;e.currentTarget.setAttribute('aria-pressed',S.showBody);dirty=true};
+$('bBody').onclick=e=>{S.showBody=!S.showBody;e.currentTarget.setAttribute('aria-pressed',S.showBody);dirty=true;if(S.mode==='skin')fit()};
 
 /* ---------- sliders ---------- */
 const SL=[['x','ซ้าย / ขวา',-48,48,.25,()=>S.off,0],['y','ลง / ขึ้น',-48,48,.25,()=>S.off,1],['z','หลัง / หน้า',-48,48,.25,()=>S.off,2],
@@ -1308,26 +1312,28 @@ function info(){
  else if(texImg.width/texImg.height!==model.res[0]/model.res[1])lines.push(`สัดส่วนรูป ${texImg.width}×${texImg.height} ไม่ตรงกับ UV ${model.res[0]}×${model.res[1]} ลายอาจเพี้ยน`);
  if(nc>3000)lines.push('กล่องเยอะมาก อาจหน่วงในมือถือรุ่นเล็ก');
  $('mInfo').className='msg'+(lines.length>1?' w':' o');$('mInfo').textContent=lines.join('\n');$('mInfo').style.whiteSpace='pre-line'}
-async function setTex(src,bytes){texImg=src;texBytes=bytes;if(gl)texM=mkTex(src);dirty=true;info()}
+async function setTex(src,bytes){texImg=src;texBytes=bytes;if(gl)texM=mkTex(src);dirty=true;info();if(S.mode==='skin'){syncSwap();fit()}}
 function slug(s){return String(s).toLowerCase().replace(/\.(bbmodel|geo\.json|json)$/,'').replace(/^geometry\./,'').replace(/[^a-z0-9_]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40)}
 async function useModel(m,fname){
-  model=m;S.animOn=new Set(m.anims.map((a,i)=>a.loop===true?i:-1).filter(i=>i>=0));
+  try{await mergeTex(m)}catch(_){}if(S.mode==='skin'&&S.stype==='head')skTrim(m,true);
+  model=m;m.hasTex=!!m.texURL;m.texOpen=false;S.animOn=new Set(m.anims.map((a,i)=>a.loop===true?i:-1).filter(i=>i>=0));
   $('mName').textContent=fname;
   const hasPlayer=m.bones.some(b=>PB[b.name]);if(hasPlayer&&!S.boneTouched)S.bone='keep';else if(!S.boneTouched)S.bone=SLOT_BONE[S.slot];$('swap').checked=hasPlayer;$('swapTex').value=(!m.texURL&&m.res[0]===64&&m.res[1]===64)?'skin':'model';syncSwap();
-  if(m.texURL){const im=await loadImg(m.texURL);await setTex(im,b64bytes(m.texURL));$('tName').textContent='ใช้เทกเจอร์ในไฟล์โมเดล'}else{texImg=null;texBytes=null;texM=null;$('tName').textContent='ยังไม่ได้เลือก'}
+  if(m.texURL){const im=await loadImg(m.texURL);await setTex(im,b64bytes(m.texURL));$('tName').textContent='ใช้เทกเจอร์ในไฟล์โมเดล'}else if(S.mode==='skin'&&texImg&&texImg.userTex&&texBytes){info()}else{texImg=null;texBytes=null;texM=null;$('tName').textContent='ยังไม่ได้เลือก'}
   const base=slug(fname).replace(/^novashop_/,'')||'item';$('iid').value=base;$('iName').value=fname.replace(/\.(bbmodel|geo\.json|json)$/i,'');$('pName').value=$('iName').value+' NOVASHOP';
   coverSrc=null;iconSrc=null;syncSlot();syncAnims();info();dirty=true;fit();setTimeout(autoPics,60);stale();updCmd()}
 $('fModel').onchange=async e=>{const f=e.target.files[0];if(!f)return;
  try{const d=JSON.parse(await readAs(f,'readAsText'));
   const m=(d.meta||d.elements||d.outliner)?fromBB(d):fromGeo(d);
   if(!m.bones.length&&!m.loose.length)throw Error('ไม่พบกล่องในโมเดล');
-  await useModel(m,f.name);
+  await useModel(m,f.name);if(S.mode==='skin'){S.rot=[0,0,0];S.off=[0,0,0];S.scale=1;syncSl();applyMode();buildZones();fit()}
  }catch(err){$('mInfo').className='msg w';$('mInfo').textContent=(err instanceof SyntaxError?'ไฟล์นี้ไม่ใช่โมเดล ต้องเป็น .bbmodel หรือ .geo.json':'เปิดไฟล์ไม่ได้: '+err.message)}
  e.target.value=''};
-$('fTex').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const u=await readAs(f,'readAsDataURL');await setTex(await loadImg(u),b64bytes(u));$('tName').textContent=f.name;setTimeout(autoPics,60);stale()}catch(err){$('tName').textContent='เปิดรูปไม่ได้'}e.target.value=''};
+$('fTex').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const u=await readAs(f,'readAsDataURL');const ti=await loadImg(u);ti.userTex=true;await setTex(ti,b64bytes(u));$('tName').textContent=f.name;if(S.mode==='skin')syncSkinUI();setTimeout(autoPics,60);stale()}catch(err){$('tName').textContent='เปิดรูปไม่ได้'}e.target.value=''};
 $('fAnim').onchange=async e=>{const f=e.target.files[0];if(!f||!model)return;try{const l=animsFromJson(JSON.parse(await readAs(f,'readAsText')));const s=model.anims.length;model.anims.push(...l);l.forEach((a,i)=>{if(a.loop===true)S.animOn.add(s+i)});$('aName').textContent=`${f.name} (${l.length} ท่า)`;syncAnims();info();dirty=true;stale()}catch(err){$('aName').textContent='เปิดไฟล์ไม่ได้: '+err.message}e.target.value=''};
 $('fSkin').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const im=await loadImg(await readAs(f,'readAsDataURL'));playerTex=mkTex(im);skinSrc=im;skinOwn=true;$('sName').textContent=f.name;dirty=true}catch(_){$('sName').textContent='เปิดรูปไม่ได้'}e.target.value=''};
-function fit(){if(!model)return;const pm=prep(model);let lo=[0,0,-4],hi=[0,32,4];for(const b of pm.bones)for(const c of b.cubes)for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],c.from[j]);hi[j]=Math.max(hi[j],c.to[j])}
+function fit(){if(!model)return;const pm=prep(model);const solo=S.mode==='skin'&&!S.showBody&&pm.bones.some(b=>b.cubes.length);let lo=solo?[1e9,1e9,1e9]:[0,0,-4],hi=solo?[-1e9,-1e9,-1e9]:[0,32,4];for(const b of pm.bones)for(const c of b.cubes)for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],c.from[j]);hi[j]=Math.max(hi[j],c.to[j])}
+ if(solo){cam.tgt=lo.map((v,i)=>(v+hi[i])/2);cam.dist=Math.max(24,Math.hypot(...hi.map((v,i)=>v-lo[i]))*2.6);cam.tgt[1]+=cam.dist*.015;dirty=true;return}
  cam.tgt=[0,(lo[1]+hi[1])/2+2.5,0];cam.dist=Math.max(66,Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])*1.9);dirty=true}
 
 /* ---------- pictures ---------- */
@@ -1373,7 +1379,9 @@ $('ns').addEventListener('input',updCmd);$('iid').addEventListener('input',updCm
 function stale(){gen++;if(built){built=null;$('pOut').innerHTML=''}}
 ['pName','pDesc','iName','ns','iid','ver','mat','swap','swapTex'].forEach(i=>$(i).addEventListener('input',stale));
 let peJson=null;
-function syncSwap(){$('swapBox').hidden=!$('swap').checked;S.showBody=S.mode==='weapon'||S.mode==='skin'||(!$('swap').checked&&!(model&&model.bones.some(b=>PB[b.name])));$('bBody').setAttribute('aria-pressed',S.showBody);dirty=true}
+/* once the visitor's own file is in, the site's template body steps aside */
+const skOwn=()=>!!model&&!(model.isSample&&(!texImg||texImg.isSample)),skTexIn=()=>!!model&&!model.isSample&&!!model.hasTex&&!model.texOpen;
+function syncSwap(){$('swapBox').hidden=!$('swap').checked;S.showBody=S.mode==='weapon'||(S.mode==='skin'?!skOwn():!$('swap').checked&&!(model&&model.bones.some(b=>PB[b.name])));$('bBody').setAttribute('aria-pressed',S.showBody);dirty=true}
 $('swap').addEventListener('change',()=>{if($('swap').checked&&S.bone!=='keep'){S.bone='keep';syncSlot()}syncSwap();stale()});
 $('swapTex').addEventListener('change',()=>{dirty=true});
 $('fPE').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await readAs(f,'readAsText'));const ce=d['minecraft:client_entity'];if(ce?.description?.identifier!=='minecraft:player')throw Error('ไม่ใช่ไฟล์ของผู้เล่น');peJson=d;$('peName').textContent=f.name+' ✓'}catch(err){peJson=null;$('peName').textContent='ใช้ไม่ได้: '+err.message}stale();e.target.value=''};
@@ -1408,7 +1416,7 @@ $('bPack').onclick=async()=>{
    add(Rp+`attachables/${id}.json`,{format_version:'1.10.0','minecraft:attachable':att});
   }
  }else{
- add(B+`items/${iid}.json`,{format_version:'1.21.0','minecraft:item':{description:{identifier:full,menu_category:{category:'equipment'}},components:{'minecraft:icon':id,'minecraft:display_name':{value:iname},'minecraft:max_stack_size':1,'minecraft:wearable':{slot:S.slot,protection:0}}}});
+ const hid=skHide();add(B+`items/${iid}.json`,{format_version:'1.21.0','minecraft:item':{description:{identifier:full,menu_category:{category:'equipment'}},components:{'minecraft:icon':id,'minecraft:display_name':{value:iname},'minecraft:max_stack_size':1,'minecraft:wearable':{slot:S.slot,protection:0},...(hid.length?{'minecraft:tags':{tags:hid.map(b=>'novakupo:hide_'+b.toLowerCase())}}:{})}}});if(hid.length){add(Rp+'render_controllers/player.render_controllers.json',skHideRC(full,hid));say('ตอนใส่ในเกมจะซ่อนสกินเดิมตรง: '+hid.map(b=>SKPN[b]).join(', '),'o')}
  add(Rp+`models/entity/${id}.geo.json`,JSON.stringify(geoJson(pm,geoId)));
  swap=swapOn();const W=`q.is_item_name_any('${S.slot}', 0, '${full}')`;
  if(swap){
@@ -1451,6 +1459,37 @@ $('bPack').onclick=async()=>{
 
 const WEBDL={save:async({filename,data})=>{const blob=data instanceof Blob?data:new Blob([data]);const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=filename;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),8000);return{status:'saved'}}};
 /* ---------- skin pack ---------- */
+/* head files often carry the whole player; keep only what belongs to the head */
+const skNorm=n=>String(n||'').toLowerCase().replace(/[^a-z]/g,'').replace(/(layer|overlay|outer|skin|cube|bone|d)+$/,m=>m==='d'?m:''),SK_LIMB=/^(body|torso|chest|jacket|coat|(right|left|r|l)?(upper|lower|fore)?(arm|leg|sleeve|pants?|hand|foot|feet|thigh|boot|boots)s?(right|left|r|l)?)$/,skHeadN=n=>/^(head|hat|headwear|hair|face)/.test(skNorm(n)),skLimbN=n=>SK_LIMB.test(skNorm(n));
+/* a box standing exactly where the player's body, arm or leg is */
+function skLimbBox(c){const e=(a,b,t=.35)=>Math.abs(a-b)<=t,f=c.from,o=c.to;if(c.rot.some(v=>Math.abs(v)>.01)||!e(f[2],-2)||!e(o[2],2))return false;const w=o[0]-f[0],h=o[1]-f[1];if(h<3||f[1]<-.6||o[1]>24.6)return false;if(e(f[0],-4)&&e(o[0],4)&&f[1]>=11.4)return true;if(!e(w,4)&&!e(w,3))return false;return(f[1]>=11&&(e(f[0],4)||e(o[0],-4)))||(o[1]<=12.6&&(e(f[0],0)||e(o[0],0)))}
+function skTrim(m,on){if(!m.fullB)m.fullB={b:m.bones.map(b=>b.cubes),l:m.loose};m.bones.forEach((b,i)=>b.cubes=m.fullB.b[i]);m.loose=m.fullB.l;m.cutN=0;m.canCut=0;const by={};for(const b of m.bones)by[b.name]=b;
+ const kind=b=>{for(let q=b;q;q=by[q.parent]){if(skHeadN(q.name))return'h';if(skLimbN(q.name))return'l'}return''};
+ const bad=(c,k)=>c.vis===false||(k==='l'&&!skHeadN(c.name))||(k!=='h'&&(skLimbN(c.name)||skLimbBox(c)))||(k==='h'&&skLimbN(c.name)&&skLimbBox(c));
+ const B=m.bones.map(b=>{const k=kind(b);return b.cubes.filter(c=>!bad(c,k))}),L=m.loose.filter(c=>!bad(c,'')),n=a=>a.reduce((s,x)=>s+x.length,0),left=n(B)+L.length;m.canCut=n(m.fullB.b)+m.fullB.l.length-left;
+ if(!left){m.canCut=0;return}if(on&&m.canCut){m.bones.forEach((b,i)=>b.cubes=B[i]);m.loose=L;m.cutN=m.canCut}}
+function skTrimUI(){const m=model,s=S.mode==='skin'&&S.stype==='head'&&m&&m.canCut>0;$('skCutW').hidden=!s;if(s){$('skCut').checked=!!m.cutN;$('skCutT').textContent=m.cutN?`ตัดลำตัว แขน ขา และชิ้นที่ซ่อนไว้ออก ${m.cutN} ชิ้น เหลือแค่หัวกับผม`:`ไฟล์นี้มีลำตัว แขน ขา หรือชิ้นที่ซ่อนไว้ ${m.canCut} ชิ้น`}}
+$('skCut').onchange=e=>{if(!model)return;skTrim(model,e.target.checked);skHk=null;info();fit();skTrimUI();skHidUI();dirty=true;coverSrc=null;iconSrc=null;setTimeout(autoPics,60);stale()};
+/* several textures in one file: use the one in use, or join them into a single sheet */
+async function mergeTex(m){const T=m.texs;if(!T||!T.length)return;const all=[...m.bones.flatMap(b=>b.cubes),...m.loose],F=all.flatMap(c=>Object.values(c.faces)),used=[...new Set(F.map(f=>f.t??0))].filter(i=>T[i]);if(!used.length)return;
+ if(used.length===1){const t=T[used[0]];m.texURL=t.src;if(t.uw&&t.uh)m.res=[t.uw,t.uh];return}
+ const im={};for(const i of used)im[i]=await loadImg(T[i].src);let S1=1;for(const i of used)S1=Math.max(S1,im[i].width/(T[i].uw||m.res[0]));const W=Math.max(...used.map(i=>T[i].uw||m.res[0])),H=used.reduce((s,i)=>s+(T[i].uh||m.res[1]),0);S1=Math.min(S1,4096/Math.max(W,H));
+ const c=document.createElement('canvas');c.width=Math.round(W*S1);c.height=Math.round(H*S1);const x=c.getContext('2d');x.imageSmoothingEnabled=false;let y=0;const off={};for(const i of used){off[i]=y;const w=T[i].uw||m.res[0],h=T[i].uh||m.res[1];x.drawImage(im[i],0,0,im[i].width,Math.min(im[i].height,im[i].width*h/w),0,y*S1,w*S1,h*S1);y+=h}
+ for(const q of all){q.box=null;for(const k in q.faces){const f=q.faces[k],o=off[f.t??0];if(o==null){delete q.faces[k];continue}f.uv=[f.uv[0],f.uv[1]+o,f.uv[2],f.uv[3]+o];f.t=0}}m.res=[W,H];m.texURL=c.toDataURL('image/png');m.texs=null;m.src=null;m.warn=m.warn.filter(w=>!/เทกเจอร์/.test(w));m.warn.push(`รวม ${used.length} เทกเจอร์ในไฟล์เป็นแผ่นเดียวให้แล้ว`)}
+/* in game: hide the wearer's own skin parts that this item replaces, so only the uploaded model shows */
+const SKP={head:['head','hat'],body:['body','jacket'],rightArm:['rightArm','rightSleeve'],leftArm:['leftArm','leftSleeve'],rightLeg:['rightLeg','rightPants'],leftLeg:['leftLeg','leftPants']},SKPN={head:'หัว',body:'ลำตัว',rightArm:'แขนขวา',leftArm:'แขนซ้าย',rightLeg:'ขาขวา',leftLeg:'ขาซ้าย'};
+let skHk=null,skHv=[];
+function skHide(){if(S.mode!=='skin'||!model||!$('skHid').checked)return[];const k=[model,texImg,S.bone,S.stype];if(skHk&&skHk.every((v,i)=>v===k[i]))return skHv;skHk=k;
+ const B=model.bones.filter(b=>SKP[b.name]&&b.cubes.length);if(S.stype==='head'&&!model.isSample){skHv=B.length&&S.bone==='keep'?B.map(b=>b.name):[SKP[S.bone]?S.bone:'head'];return skHv}
+ if(!texImg)return skHv=[];const n=Math.min(256,texImg.width),c=document.createElement('canvas');c.width=n;c.height=Math.max(1,Math.round(n*texImg.height/texImg.width));const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=false;x.drawImage(texImg,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height).data,sx=c.width/model.res[0],sy=c.height/model.res[1];
+ const full=u=>{for(let y=Math.floor(Math.min(u[1],u[3])*sy);y<Math.max(u[1],u[3])*sy;y++)for(let q=Math.floor(Math.min(u[0],u[2])*sx);q<Math.max(u[0],u[2])*sx;q++)if(d[(y*c.width+q)*4+3]<200)return false;return true};
+ return skHv=B.filter(b=>{const q=b.cubes.reduce((a,z)=>(z.inflate||0)<(a.inflate||0)?z:a);return Object.values(q.faces).every(f=>full(f.uv))}).map(b=>b.name)}
+function skHidUI(){if(S.mode!=='skin')return;const h=skHide();$('skHidT').textContent=!$('skHid').checked?'ในเกมสกินเดิมของคนใส่จะอยู่ข้างใต้':h.length?'ตอนใส่ในเกมจะซ่อนสกินเดิมตรง: '+h.map(b=>SKPN[b]).join(', '):'รูปนี้มีส่วนใส จึงไม่ซ่อนสกินเดิม ไม่อย่างนั้นตัวจะเป็นรู';dirty=true}
+$('skHid').onchange=()=>{skHk=null;skHidUI();stale()};
+/* the same rule file goes into every pack, and it reads item tags, so several packs work together */
+function skHideRC(full,parts){const V=['head','chest','legs','feet'],L='variable.leg_layer_visible',F='variable.boot_layer_visible',C='variable.chest_layer_visible',pv=[{'*':true},{helmet:'variable.helmet_layer_visible'},{leftLegging:L},{rightLegging:L},{leftBoot:F},{rightBoot:F},{leftSock:`${F} && ${L}`},{rightSock:`${F} && ${L}`},{bodyArmor:C},{leftArmArmor:C},{rightArmArmor:C},{belt:`${C} && ${L}`}];
+ for(const b in SKP){const q=V.map(s=>`q.equipped_item_any_tag('slot.armor.${s}', 'novakupo:hide_${b.toLowerCase()}')`);if(parts.includes(b))q.unshift(`q.is_item_name_any('${S.slot}', 0, '${full}')`);for(const p of SKP[b])pv.push({[p]:`!(${q.join(' || ')})`})}
+ return{format_version:'1.8.0',render_controllers:{'controller.render.player.third_person':{geometry:'Geometry.default',materials:[{'*':'Material.default'}],textures:['Texture.default'],part_visibility:pv}}}}
 /* template skins: alex.png = slim arms, steve.png = wide arms */
 const SKB={3:null,4:null};let skinOwn=false;{const im=new Image();im.onload=()=>{SKB[4]=im;skThumb()};im.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAQKADAAQAAAABAAAAQAAAAABGUUKwAAACqElEQVR4Ae1avUoDQRC+SEAhnYIJRERR8RXSW9rZ+Aj2Poex0MoqWIiVVj5EsL5GUPzBQCK2Kaw0u/DB3mTvdjebuHvcHMje7Ox8s/ftZm7Wm1piuB7S99+iIb3uZZE6ueud1QoHBFbWbfx3dje0w/rPn7K/3Wxp9YPRUNsfU+dSTJMJMRcmIATrMfnkHRDTaoSYi9VbANE+b4JliPZ5c68fDLuF7/nbdC3PVvZf760W6m9eTgvxV3bOg+YJcgd0muvah+iPvmT/Vquh1b8Nx7K/sb2p1Y9fP2T/cntfq/8ZPGn7/7OTg6AN20ftJBF/uKiM/jK2ld8BVm+B+0F2bamc1ZZL4h0g1gvRPm/tEO3z9Ij2efoYon3e3KbewfT8T8/7pvM9taeOKR7Vu+JTPJM99aeNATj/IwPEed8244M9dUbxqN4Vn+LZ2qt+OQaobOAezEJ2ZZbaAwetKx7s0FJ8H7waPQu00hP4ke3V40VGrh9/Z+TDhpIhTTTUPjN4Ipjw6HgTvgnPdNbInAXwNkDuj+iPXB/RHrk9ojvOEtSePowJj4434ZvwYE9xVbnyMYAJULdDFe95B1Rx1dVn5h2gslHFe94BVVx19ZllJogMDgpkWJCRAUKmGZbJHnZoTXgYh9aE74oHXG6ZAWaAGWAGmAFmgBlgBpgBZoAZYAaYAWagmgxM1Qf40kDrA1y/3/vau85/If8TFPUBao2AqC9AjYHNBH3tbXxgzEIIAHgZWm2FiO/Efb/f+9q7zN+bAFpfQGuLaS0xrR2m3/9d7U3f/01kzOUnIOoDUCMgHIr6AtQYCFnUF6DGQMiivgA1BkL2tRcYs15zIWBW5zHYMQExrELIOfAOCMl+DL55B8SwCiHnwDsgJPsx+PZOhcVD+H6/97X3IfIPyigIxGlhpKAAAAAASUVORK5CYII=';}
 function skinTpl(a){if(!SKB[a])return sampleOutfit(a);const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').drawImage(SKB[a],0,0);c.isSample=1;return c}
@@ -1458,7 +1497,8 @@ function setBody(a){S.arm=a;if(!skinOwn&&SKB[a]&&skinSrc!==SKB[a]){if(gl){if(pla
 function skThumb(){document.querySelectorAll('#sBase button').forEach(b=>{const a=+b.dataset.base,im=SKB[a],c=b.querySelector('canvas');if(!im)return;const x=c.getContext('2d');x.clearRect(0,0,16,32);for(const[u,v,w,h,X,Y]of[[8,8,8,8,4,0],[20,20,8,12,4,8],[44,20,a,12,4-a,8],[36,52,a,12,12,8],[4,20,4,12,4,20],[20,52,4,12,8,20]])x.drawImage(im,u,v,w,h,X,Y,w,h)})}
 function skArm(a){if(S.mode==='skin'&&S.stype==='outfit'){S.sk.arm=a;if(texImg&&texImg.isSample){texImg=skinTpl(a);if(gl)texM=mkTex(texImg)}rebuildOutfit()}else setBody(a)}
 document.querySelectorAll('#sBase button').forEach(b=>b.onclick=()=>skArm(+b.dataset.base));
-$('sTpl').onclick=()=>{delete slots[skey()];loadSlot(skey());syncSkinUI()};
+$('sTpl').onclick=()=>{delete slots[skey()];loadSlot(skey());applyMode();buildZones()};
+$('mTexOwn').onclick=()=>{if(!model)return;model.texOpen=true;zMem.skin='เทกเจอร์';applyMode();buildZones()};$('mTexPaint').onclick=()=>$('bPaintM').click();
 const SKDEF=()=>({arm:3,parts:{head:true,body:true,arms:true,legs:true},outer:true,inf:.3,trim:true});
 S.stype='outfit';S.sk=SKDEF();
 function skBox(x,u,v,w,h,d,col,y0=0,y1=h){x.fillStyle=col;if(y0===0){x.fillRect(u+d,v,w,d)}if(y1===h)x.fillRect(u+d+w,v,w,d);
@@ -1486,7 +1526,7 @@ function buildOutfit(img,sk){
  let cut=0;if(pr.d)for(const b of P){const n=b.cubes.length;b.cubes=b.cubes.filter(c=>Object.values(c.faces).some(f=>faceHas(pr,res,f.uv)));cut+=n-b.cubes.length}
  const bones=P.filter(b=>b.cubes.length);
  return{res,bones,loose:[],anims:[],warn:[],texCanvas:img,isSample:img.isSample?1:0,cut,legacy}}
-function rebuildOutfit(keepAnims=true){if(!texImg)return;const an=keepAnims&&model?model.anims:[];model=buildOutfit(texImg,S.sk);model.anims=an;syncOut();syncSlot();info();dirty=true;fit();setTimeout(autoPics,60);stale()}
+function rebuildOutfit(keepAnims=true){if(!texImg)return;const an=keepAnims&&model?model.anims:[];model=buildOutfit(texImg,S.sk);model.anims=an;syncOut();syncSlot();setTimeout(skHidUI,0);info();dirty=true;fit();setTimeout(autoPics,60);stale()}
 function syncOut(){const k=S.sk;document.querySelectorAll('#oArm button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.oa===k.arm));document.querySelectorAll('#oParts button').forEach(b=>b.setAttribute('aria-pressed',!!k.parts[b.dataset.op]));
  $('oOuter').checked=k.outer;$('oTrim').checked=k.trim;$('oInf').value=k.inf;$('oInfO').textContent=k.inf.toFixed(2);$('oMat').value=$('mat').value;
  if(S.mode==='skin'&&S.stype==='outfit')setBody(k.arm);
@@ -1495,8 +1535,8 @@ function syncOut(){const k=S.sk;document.querySelectorAll('#oArm button').forEac
  let bad=false;if(!(w===h||w===2*h)){L.push('รูปต้องเป็นสี่เหลี่ยมจัตุรัส (หรือ 2:1 แบบเก่า) ลายจะเพี้ยน');bad=true}else if(w&(w-1)){L.push('ขนาดรูปควรเป็น 64, 128, 256, 512, 1024, 2048 หรือ 4096');bad=true}
  if(!nc){L.push('ไม่มีชิ้นไหนมีลายเลย ลองเปิดส่วนที่ใส่ หรือปิดการตัดชิ้นว่าง');bad=true}
  $('oInfo').className='msg '+(bad?'w':'o');$('oInfo').style.whiteSpace='pre-line';$('oInfo').textContent=L.join('\n')}
-function syncSkinUI(){setBody(S.arm);$('sTpl').textContent=S.stype==='head'?'ใช้หัวแม่แบบ':'ใช้ชุดแม่แบบ';document.querySelectorAll('#stype button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===S.stype));
- const st=S.stype==='head'?['ใช้หัวแม่แบบได้เลย หรือใส่โมเดลหัว .bbmodel, .geo.json ของคุณ','ใส่เทกเจอร์หัว 64 ถึง 4096 หัวแม่แบบใช้รูปแบบเดียวกับสกินปกติ','เลือกช่องเกราะที่จะสวมใส่ ปกติคือหัว','จัดตำแหน่ง แล้วติ๊กท่าที่มีในโมเดล หรือใส่ไฟล์ท่าเพิ่ม','ตั้งชื่อ รูปปก แล้วกดแพ็คมอด']:['ใส่รูปชุดแบบสกินมายคราฟ (64 ถึง 4096)','เลือกแขนบางหรือแขนใหญ่ และส่วนที่จะใส่','เลือกช่องเกราะที่จะสวมใส่','ถ้ามีท่า ใส่ไฟล์ .animation.json ในหัวข้อแอนิเมชัน','ตั้งชื่อ รูปปก แล้วกดแพ็คมอด'];
+function syncSkinUI(){skTrimUI();$('sBaseW').hidden=skOwn();setTimeout(skHidUI,0);{const t=skTexIn();$('mNext').hidden=!t;$('mNextT').textContent=t&&texImg?`โมเดลนี้มีเทกเจอร์มาแล้ว ${texImg.width}×${texImg.height} ข้ามขั้นใส่เทกเจอร์ให้เลย กดถัดไปได้`:''}setBody(S.arm);$('sTpl').textContent=S.stype==='head'?'ใช้หัวแม่แบบ':'ใช้ชุดแม่แบบ';document.querySelectorAll('#stype button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.st===S.stype));
+ const st=S.stype==='head'?['ใช้หัวแม่แบบได้เลย หรือใส่โมเดลหัว .bbmodel, .geo.json ของคุณ',skTexIn()?'เทกเจอร์มากับโมเดลแล้ว ข้ามขั้นนี้ได้เลย':'ใส่เทกเจอร์หัว 64 ถึง 4096 หัวแม่แบบใช้รูปแบบเดียวกับสกินปกติ','เลือกช่องเกราะที่จะสวมใส่ ปกติคือหัว','จัดตำแหน่ง แล้วติ๊กท่าที่มีในโมเดล หรือใส่ไฟล์ท่าเพิ่ม','ตั้งชื่อ รูปปก แล้วกดแพ็คมอด']:['ใส่รูปชุดแบบสกินมายคราฟ (64 ถึง 4096)','เลือกแขนบางหรือแขนใหญ่ และส่วนที่จะใส่','เลือกช่องเกราะที่จะสวมใส่','ถ้ามีท่า ใส่ไฟล์ .animation.json ในหัวข้อแอนิเมชัน','ตั้งชื่อ รูปปก แล้วกดแพ็คมอด'];
  $('sSteps').innerHTML=st.map(s=>`<li>${s}</li>`).join('');$('tHint').textContent=S.mode==='skin'?'ไฟล์ PNG ของหัว ขนาด 512, 1024, 2048 หรือ 4096 ก็ได้ (ต้องตรงกับ UV ที่ทำไว้ใน Blockbench)':'ไฟล์ PNG ของโมเดล'}
 document.querySelectorAll('#stype button').forEach(b=>b.onclick=()=>{if(b.dataset.st!==S.stype)switchTo('skin',S.wtype,b.dataset.st)});
 document.querySelectorAll('#oArm button').forEach(b=>b.onclick=()=>skArm(+b.dataset.oa));
@@ -1505,7 +1545,7 @@ $('oOuter').onchange=e=>{S.sk.outer=e.target.checked;rebuildOutfit()};$('oTrim')
 $('oInf').oninput=e=>{S.sk.inf=+e.target.value;$('oInfO').textContent=S.sk.inf.toFixed(2);rebuildOutfit()};
 $('oMat').onchange=e=>{$('mat').value=e.target.value;stale()};
 $('fOut').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const u=await readAs(f,'readAsDataURL'),im=await loadImg(u);texImg=im;texBytes=b64bytes(u);if(gl)texM=mkTex(im);$('oName').textContent=f.name;
-  const nm=f.name.replace(/\.png$/i,'');$('iName').value=nm;$('pName').value=nm+' NOVASHOP';$('iid').value=slug(nm).replace(/^novashop_/,'')||'skin_outfit';updCmd();coverSrc=null;iconSrc=null;rebuildOutfit()}catch(err){$('oName').textContent='เปิดรูปไม่ได้'}e.target.value=''};
+  const nm=f.name.replace(/\.png$/i,'');$('iName').value=nm;$('pName').value=nm+' NOVASHOP';$('iid').value=slug(nm).replace(/^novashop_/,'')||'skin_outfit';updCmd();coverSrc=null;iconSrc=null;rebuildOutfit();syncSwap();fit();syncSkinUI()}catch(err){$('oName').textContent='เปิดรูปไม่ได้'}e.target.value=''};
 
 /* ---------- key gate ---------- */
 const DISCORD='https://discord.gg/EftH8nwj65',KPRE='KUPOSHOPNOVASHOP';
@@ -2528,7 +2568,7 @@ $('ePaint').onclick=()=>{if(!E.cubes.length){emsg('เพิ่มชิ้น�
  for(const c of E.cubes){const f={};for(const k of FK){const p=c.paint[k],[x,y]=c.rect[k];f[k]={uv:[x,y,x+p.w,y+p.h],r:0}}nm[c.name]=(nm[c.name]||0)+1;P.push({cid:c.id,b:c.group&&W[c.group]?c.group:'·',from:c.from.slice(),to:c.to.slice(),inf:c.inflate||0,rm:c.rot.some(v=>v)?pivotM(c.origin,c.rot):null,f,n:nm[c.name]>1?`${c.name} ${nm[c.name]}`:c.name})}
  const img=document.createElement('canvas');img.width=eCanvas.width;img.height=eCanvas.height;img.getContext('2d').drawImage(eCanvas,0,0);const res=E.res.slice(),name=$('eFile').value||'โมเดลที่ปั้น';if(Math.max(...res)>1024){emsg('เทกเจอร์ใหญ่เกิน 1024 ให้ดาวน์โหลด .bbmodel แล้วเปิดในหมวดวาดสกินแทน','w');return}
  switchTo('paint');ptOpen({parts:P,W,bn,res,img,name,max:1024,applyT:'กลับไปปั้นพร้อมลายนี้',apply:async c=>{const q=c.width/res[0],d=ptX(c),map=new Map(P.map(p=>[p.cid,p]));ptClose();switchTo('edit');hist();for(const k of E.cubes){const p=map.get(k.id);if(!p)continue;for(const f of FK){const u=p.f[f].uv,w=Math.round((u[2]-u[0])*q),h=Math.round((u[3]-u[1])*q);k.paint[f]={w,h,px:new Uint8ClampedArray(d.getImageData(Math.round(u[0]*q),Math.round(u[1]*q),w,h).data)}}}if(q>1){E.density=Math.min(8,E.density*q);$('eDen').value=E.density}changed();emsg('ใส่ลายที่ระบายแล้ว','o')}})};
-$('ptMFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await readAs(f,'readAsText')),m=(d.meta||d.elements||d.outliner)?fromBB(d):fromGeo(d),g=ptFromM(m);if(!g.parts.length)throw Error('ไม่พบกล่องในโมเดล');if(PT.doc)ptClose();if(!ptOpen({...g,res:m.res,img:m.texURL?await loadImg(m.texURL):null,name:f.name.replace(/\.(bbmodel|geo\.json|json)$/i,''),src:m.src,model:m}))throw Error('แผ่น UV ของโมเดลนี้ใหญ่เกิน 4096')}catch(err){ptmsg('ptMsg1',err instanceof SyntaxError?'ไฟล์นี้ไม่ใช่โมเดล ต้องเป็น .bbmodel หรือ .geo.json':'เปิดไม่ได้: '+(err?.message||''),'w')}};
+$('ptMFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await readAs(f,'readAsText')),m=(d.meta||d.elements||d.outliner)?fromBB(d):fromGeo(d),_=await mergeTex(m).catch(()=>0),g=ptFromM(m);if(!g.parts.length)throw Error('ไม่พบกล่องในโมเดล');if(PT.doc)ptClose();if(!ptOpen({...g,res:m.res,img:m.texURL?await loadImg(m.texURL):null,name:f.name.replace(/\.(bbmodel|geo\.json|json)$/i,''),src:m.src,model:m}))throw Error('แผ่น UV ของโมเดลนี้ใหญ่เกิน 4096')}catch(err){ptmsg('ptMsg1',err instanceof SyntaxError?'ไฟล์นี้ไม่ใช่โมเดล ต้องเป็น .bbmodel หรือ .geo.json':'เปิดไม่ได้: '+(err?.message||''),'w')}};
 $('ptTFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!PT.doc)return;try{const im=await loadImg(await readAs(f,'readAsDataURL')),[w,h]=ptOutS(),c=ptCv(PT.N),x=ptX(c);x.imageSmoothingEnabled=im.width>w;x.drawImage(im,0,0,w,h);ptStruct(()=>{PT.layers=[ptLay('เทกเจอร์ที่เปิด',c)];PT.act=0;PT.sel=null},PT.N*PT.N*4*PT.layers.length);ptmsg('ptMsg1','เปลี่ยนเทกเจอร์แล้ว')}catch(_){ptmsg('ptMsg1','เปิดรูปไม่ได้','w')}};
 $('ptUse').onclick=async()=>{const d=PT.doc;if(!d||!d.apply)return;if(SE)ptEnd();ptSync();await d.apply(ptOut())};
 $('ptBack').onclick=ptClose;
@@ -2587,7 +2627,7 @@ function buildZones(){const secs=[...document.querySelectorAll('main > section')
 addEventListener('resize',()=>{zoneVT();if(S.mode==='anim')aUI(false)});
 function applyMode(){document.body.dataset.mode=S.mode;$('vinfo').textContent=S.mode==='fx'?'ปรับค่าด้านล่าง ตัวอย่างจะเปลี่ยนทันที':S.mode==='anim'?'แตะส่วนของตัวละครเพื่อเลือก ลากลูกศรหรือวงเพื่อทำท่า':'ลากเพื่อหมุน บีบนิ้วเพื่อซูม';if(S.mode==='edit')edInfo();$('eBody').setAttribute('aria-pressed',S.showBody);
  {const W3=S.mode==='wear'||(S.mode==='weapon'&&S.wtype==='3d'),SK=S.mode==='skin',SH=SK&&S.stype==='head',SO=SK&&S.stype==='outfit';
- const V={wear:S.mode==='wear'||SK,wearOnly:S.mode==='wear',weapon:S.mode==='weapon','3d':W3||SH,pos:W3||SH,an3:W3||SK,'2d':S.mode==='weapon'&&S.wtype==='2d',edit:S.mode==='edit',anim:S.mode==='anim',fx:S.mode==='fx',paint:S.mode==='paint',npaint:S.mode!=='paint',skin:SK,skinO:SO,nskinO:!SO,pack:S.mode==='wear'||S.mode==='weapon'||SK};
+ const V={wear:S.mode==='wear'||SK,wearOnly:S.mode==='wear',weapon:S.mode==='weapon','3d':W3||SH,pos:W3||SH,an3:W3||SK,'2d':S.mode==='weapon'&&S.wtype==='2d',edit:S.mode==='edit',anim:S.mode==='anim',fx:S.mode==='fx',paint:S.mode==='paint',npaint:S.mode!=='paint',skin:SK,skinH:SH,tex:W3||(SH&&!skTexIn()),skinO:SO,nskinO:!SO,pack:S.mode==='wear'||S.mode==='weapon'||SK};
  document.querySelectorAll('[data-m]').forEach(el=>{el.hidden=!(V[el.dataset.m]??true)});if(SK)syncSkinUI()}
  document.querySelectorAll('#wtype button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===S.wtype));
  $('bIconAuto').hidden=S.mode==='weapon'&&S.wtype==='2d'}
@@ -2696,6 +2736,10 @@ const FQ=[
  ['ตีติดไฟ ติดพิษ หรือมีทักษะ',['หัวข้ออาวุธ ติ๊กช่องตีโดนแล้วติด ใส่เวลาและระดับ','เลือกทักษะคลิกขวา พร้อมคูลดาวน์','ในเกมต้องเปิดทั้ง 2 แพ็คถึงจะทำงาน'],['weapon','#fxList']]]],
 ['สกินเป็นมอด','skin',[
  ['หัวกับชุดต่างกันยังไง',['หัว: ใช้หัวแม่แบบแล้วใส่แค่เทกเจอร์ หรือใส่โมเดลหัวของตัวเองพร้อมเทกเจอร์ 512 ถึง 4096','ชุด: ใส่แค่รูปสกิน ระบบสร้างโมเดลให้เอง'],['skin','#stype']],
+ ['ใส่โมเดลแล้วต้องใส่เทกเจอร์อีกไหม',['ถ้าเป็น .bbmodel ที่ฝังรูปมาแล้ว ไม่ต้อง ระบบดึงรูปมาให้และข้ามขั้นเทกเจอร์ไปเลย','ถ้าเป็น .geo.json หรือโมเดลที่ไม่มีรูป จะมีหัวข้อเทกเจอร์ให้ใส่ต่อ','อยากใช้รูปอื่น กดเปลี่ยนเทกเจอร์เองใต้ข้อมูลโมเดล'],['skin','#fModel','head']],
+ ['ใส่ไฟล์แล้วตัวละครสีฟ้าหายไป',['ตั้งใจให้หาย จะได้เห็นแค่ของที่คุณใส่','อยากดูตอนอยู่บนตัว กดปุ่มตัวละครใต้ภาพ','อยากกลับไปใช้ของเว็บ กดใช้หัวแม่แบบหรือใช้ชุดแม่แบบ'],['skin','#sTpl']],
+ ['ใส่โมเดลหัวแล้วมีผมหรือเส้นแปลกๆ ลอยอยู่ด้านล่าง',['ไฟล์นั้นมีลำตัว แขน ขา ติดมาด้วย และใช้พื้นที่ลายของขาไปวาดผม','หัวข้อโมเดล ติ๊กเอาแค่หัว ระบบจะตัดชิ้นพวกนั้นออกให้','ถ้าตัดเกินไป ให้ติ๊กออก แล้วลบชิ้นที่ไม่ใช้ใน Blockbench แทน'],['skin','#fModel','head']],
+ ['ในเกมหัวเดิมหรือสกินเดิมยังโผล่',['หัวข้อชนิดสกิน ติ๊ก ในเกมให้เหลือแค่ของฉัน แล้วแพ็คใหม่','เลื่อนแพ็คนี้ขึ้นบนสุดในรายการ Resource Pack ของโลก เผื่อมีแพ็คอื่นที่แก้ตัวผู้เล่นทับอยู่','ถ้าใช้ตัวละครแบบสร้างในเกม (Persona) ผมหรือของตกแต่งบางชิ้นอาจซ่อนไม่ได้ ให้ใช้สกินแบบรูปแทน','ชุดที่มีส่วนใสจะไม่ซ่อนสกินเดิม เพราะตัวจะเป็นรู'],['skin','#skHid']],
  ['สกินเดิมโผล่ทะลุชุด',['หัวข้อรูปร่างชุด เพิ่มค่าห่างจากตัวทีละนิด','ถ้าชุดพองเกินไปให้ลด'],['skin','#oInf','outfit']],
  ['แขนชุดไม่พอดี',['หัวข้อรูปร่างชุด เลือกแขนบางหรือแขนใหญ่ให้ตรงกับที่วาดในรูป','ผู้เล่นที่ใช้แขนคนละแบบกับชุดจะเห็นไม่พอดี แนะนำแพ็คแยก 2 แบบ'],['skin','#oArm','outfit']]]],
 ['แอนิเมชัน','anim',[
