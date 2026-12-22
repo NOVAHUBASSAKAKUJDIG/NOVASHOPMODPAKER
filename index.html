@@ -912,9 +912,10 @@ ol.st li{margin:4px 0}
  <div class="kc" id="kCnt">0 / 36</div>
  <div class="km" id="kMsg"></div>
  <button class="go" id="kGo">ยืนยันคีย์</button>
+ <button id="kOld" hidden style="display:block;width:100%;border:1px solid #ff4fa866;border-radius:12px;background:#ff4fa81f;color:#ffd3ea;font-size:15px;min-height:46px;margin-top:10px;text-align:center"></button>
  <div class="row3"><button id="kPaste">วางคีย์</button><a class="dcb" id="kDc" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><use href="#dcIcon"/></svg>รับคีย์ที่ Discord</a></div>
  <button id="kClose" style="display:block;width:100%;border:0;background:none;color:#9c8fa6;font-size:14px;min-height:40px;margin-top:6px;text-align:center">ยกเลิก</button>
- <p class="note">ยังไม่มีคีย์? เข้า Discord ของร้านแล้วรับคีย์ได้ฟรี กรอกครั้งเดียว เครื่องนี้จะจำไว้ให้</p>
+ <p class="note">ยังไม่มีคีย์? เข้า Discord ของร้านแล้วรับคีย์ได้ฟรี เข้าเว็บครั้งต่อไปกดใช้คีย์เดิมได้เลย ไม่ต้องพิมพ์ใหม่</p>
 </div></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="dcIcon" viewBox="0 0 24 24"><path d="M19.5 5.3A17 17 0 0 0 15.3 4l-.5 1a15.7 15.7 0 0 0-5.6 0l-.5-1a17 17 0 0 0-4.2 1.3C1.9 9.4 1.2 13.4 1.5 17.3a17 17 0 0 0 5.2 2.6l1.1-1.8a11 11 0 0 1-1.7-.8l.4-.3a12 12 0 0 0 11 0l.4.3-1.7.8 1.1 1.8a17 17 0 0 0 5.2-2.6c.4-4.6-.7-8.5-3-12zM8.5 14.9c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm7 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z" fill="#fff"/></symbol></svg>
 <style>
@@ -1556,7 +1557,9 @@ async function kCheck(s){const n=kNorm(s);if(n.length!==31||!n.startsWith(KPRE))
 const kGet=()=>{try{return localStorage.getItem('np_key')}catch(_){return null}};
 let kPass=false,kNext=null,kBusy=false;
 const kOK=()=>kPass;
-async function needKey(cb){if(!kPass){const st=kGet();if(st&&await kCheck(st))kPass=true}if(kPass){cb();return}kNext=cb;$('kIn').value='';kUpd();$('kMsg').textContent='';$('kMsg').className='km';$('keyGate').hidden=false;setTimeout(()=>$('kIn').focus(),250)}
+let kSeen=false;const kSaved=()=>{try{return localStorage.getItem('np_key')||''}catch(_){return''}};
+async function needKey(cb){if(kSeen){cb();return}kNext=cb;const v=kSaved(),ok=!!v&&!!(typeof kCheck==='function'?await kCheck(v):kOK());$('kIn').value='';kUpd();$('kMsg').textContent='';$('kMsg').className='km';$('kOld').hidden=!ok;$('kOld').textContent=ok?'ใช้คีย์เดิมของเครื่องนี้ (ลงท้าย '+v.slice(-3)+')':'';$('keyGate').hidden=false;if(!ok)setTimeout(()=>$('kIn').focus(),250)}
+$('kOld').onclick=()=>{$('kIn').value=kSaved();kUpd();$('kGo').click()};
 function kUpd(){const v=$('kIn').value,n=v.replace(/\s/g,'').length;$('kCnt').textContent=`${n} / 36`}
 $('kIn').addEventListener('input',()=>{const i=$('kIn'),p=i.selectionStart,u=i.value.toUpperCase();if(u!==i.value){i.value=u;try{i.setSelectionRange(p,p)}catch(_){}}kUpd();$('kMsg').textContent=''});
 $('kIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('kGo').click()}});
@@ -1567,7 +1570,7 @@ $('kGo').onclick=async()=>{if(kBusy)return;kBusy=true;const v=$('kIn').value.tri
  if(!ok){const n=kNorm(v);$('kMsg').className='km w';$('kMsg').textContent=!n?'ยังไม่ได้ใส่คีย์':!n.startsWith(KPRE)?'คีย์ต้องขึ้นต้นด้วย KUPOSHOP-NOVASHOP':n.length!==31?'จำนวนตัวอักษรไม่ครบ ลองคัดลอกคีย์ใหม่อีกครั้ง':'คีย์ไม่ถูกต้อง ลองตรวจอีกครั้ง หรือขอคีย์ใหม่ที่ Discord';const bx=$('kBox');bx.classList.remove('shake');void bx.offsetWidth;bx.classList.add('shake');return}
  kPass=true;try{localStorage.setItem('np_key',v)}catch(_){}
  $('kMsg').className='km o';$('kMsg').textContent='คีย์ถูกต้อง ยินดีต้อนรับ!';kCount(true);
- setTimeout(()=>{$('keyGate').hidden=true;const f=kNext;kNext=null;if(f)f()},650)};
+ kSeen=true;setTimeout(()=>{$('keyGate').hidden=true;const f=kNext;kNext=null;if(f)f()},650)};
 $('kDc').href=DISCORD;
 /* user counter: set COUNTER_URL to your own counter endpoint to show the number of users */
 const COUNTER_URL='';
@@ -2683,7 +2686,7 @@ const FQ_W=typeof WEBDL!=='undefined',FQ_P=FQ_W?'กดบันทึก จะ
 const FQ=[
 ['เริ่มต้น','',[
  ['เว็บนี้ทำอะไรได้บ้าง',['ของสวมใส่ อาวุธ 3D และ 2D ปั้นโมเดล แอนิเมชันผู้เล่น พาร์ทิเคิล วาดสกิน และเอาสกินเป็นมอด','ทุกอย่างใช้กับ Minecraft Bedrock (มือถือ ไอแพด Windows)','ไฟล์ของคุณทำงานในเครื่อง ไม่ถูกอัปโหลดไปไหน']],
- ['คีย์เอาจากไหน ใส่ยังไง',['กดเริ่มทำมอด จะมีช่องให้ใส่คีย์','ยังไม่มีคีย์ให้กดรับคีย์ที่ Discord','คัดลอกคีย์มาวาง แล้วกดยืนยันคีย์ ใส่ครั้งเดียวเครื่องจะจำไว้']],
+ ['คีย์เอาจากไหน ใส่ยังไง',['กดเริ่มทำมอด จะมีช่องให้ใส่คีย์','ยังไม่มีคีย์ให้กดรับคีย์ที่ Discord','คัดลอกคีย์มาวาง แล้วกดยืนยันคีย์ เข้าเว็บครั้งต่อไปกดใช้คีย์เดิมได้เลย']],
  ['ใส่คีย์แล้วขึ้นว่าไม่ถูกต้อง',['ดูตัวนับใต้ช่องว่าครบ 36 หรือยัง คีย์ขึ้นต้นด้วย KUPOSHOP-NOVASHOP','ลองคัดลอกใหม่ทั้งบรรทัด อย่าให้ขาดตัวท้าย','ถ้ายังไม่ได้ ขอคีย์ใหม่ใน Discord']],
  ['ใช้เครื่องไหนดีที่สุด',['มือถือใช้ได้ทุกหมวด แต่ไอแพดหรือคอมจะเห็นภาพสามมิติกับแผงตั้งค่าพร้อมกัน','ไอแพดให้หมุนจอแนวนอน']],
  ['ปิดเว็บแล้วงานหายไหม',['สกินในหมวดวาดสกิน ลายเส้นของฉัน และรูปภาพ เก็บไว้ในเบราว์เซอร์เครื่องนี้ให้เอง','โมเดลที่เปิดมาระบายจากหมวดอื่นไม่ถูกเก็บ ให้กดใช้กับโมเดลหรือบันทึกก่อนปิด','ล้างข้อมูลเบราว์เซอร์หรือเปลี่ยนเครื่องงานจะหาย ให้บันทึกเป็นไฟล์ไว้เสมอ']]]],
