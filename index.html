@@ -1019,7 +1019,7 @@ const FACE_CORNERS={ // TL,TR,BL,BR as seen from outside
  east:(a,b)=>[[b[0],b[1],b[2]],[b[0],b[1],a[2]],[b[0],a[1],b[2]],[b[0],a[1],a[2]]],
  west:(a,b)=>[[a[0],b[1],a[2]],[a[0],b[1],b[2]],[a[0],a[1],a[2]],[a[0],a[1],b[2]]],
  up:(a,b)=>[[a[0],b[1],a[2]],[b[0],b[1],a[2]],[a[0],b[1],b[2]],[b[0],b[1],b[2]]],
- down:(a,b)=>[[a[0],a[1],a[2]],[b[0],a[1],a[2]],[a[0],a[1],b[2]],[b[0],a[1],b[2]]]};
+ down:(a,b)=>[[a[0],a[1],b[2]],[b[0],a[1],b[2]],[a[0],a[1],a[2]],[b[0],a[1],a[2]]]};
 
 /* ---------- Molang (preview only, numbers and simple math) ---------- */
 const MM={sin:d=>Math.sin(d*D2R),cos:d=>Math.cos(d*D2R),abs:Math.abs,sqrt:Math.sqrt,floor:Math.floor,round:Math.round,ceil:Math.ceil,min:Math.min,max:Math.max,pow:Math.pow,mod:(a,b)=>a%b,clamp:(v,a,b)=>Math.min(Math.max(v,a),b),lerp:(a,b,t)=>a+(b-a)*t,pi:Math.PI,random:(a,b)=>(a+b)/2,random_integer:(a,b)=>Math.round((a+b)/2)};
